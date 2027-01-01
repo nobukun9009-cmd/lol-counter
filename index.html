@@ -208,12 +208,12 @@ async function maybeRun() {
       const cname = c ? c.name : "不明なチャンピオン";
       const p = prevMap ? prevMap.get(x.cid) : undefined;
       const img = c ? `https://ddragon.leagueoflegends.com/cdn/img/champion/tiles/${encodeURIComponent(c.id)}_0.jpg` : "";
-      const link = c ? `https://lolalytics.com/ja/lol/${c.slug}/build/?lane=${lane}` : "#";
+      const link = c ? `https://lolalytics.com/ja/lol/${c.slug}/vs/${champ.slug}/build/?lane=${lane}` : "#";
       return `<article class="card">
         <div class="rank">${i + 1}</div>
         ${img ? '<img src="' + img + '" alt="">' : ""}
         <div class="grow">
-          <div class="name"><a href="' + link + '" target="_blank" rel="noopener">${esc(cname)}</a></div>
+          <div class="name"><a href="' + link + '" target="_blank" rel="noopener">${esc(cname)}</a> <a href="' + link + '" target="_blank" rel="noopener" style="font-size:13px;color:var(--gold)">対面ページを見る →</a></div>
           <div class="meta">今パッチ ${fmt(x.n)} ／ 前パッチ ${prevMap ? fmt(p ? num(p.n) : null) : "取得できず"}${p ? `（相手勝率 ${wrFmt(p.vsWr)}）` : ""}</div>
         </div>
         <div class="wr"><div class="big">${wrFmt(x.vsWr)}</div><div class="small">相手の勝率</div></div>
