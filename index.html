@@ -70,6 +70,11 @@
     <button data-sort="reliable" aria-pressed="false">信頼度順</button>
     <button data-sort="delta" aria-pressed="false">相性差順</button>
   </div>
+  <div class="lanes" style="grid-template-columns:repeat(3,1fr);margin:8px 0 0" role="group" aria-label="ダメージタイプ">
+    <button data-dmg="any" aria-pressed="true">どちらでも</button>
+    <button data-dmg="AD" aria-pressed="false">AD</button>
+    <button data-dmg="AP" aria-pressed="false">AP</button>
+  </div>
   <p id="status"></p>
   <section id="results" aria-live="polite"></section>
 
@@ -93,6 +98,7 @@ const LANE_JA = { top: "TOP", jungle: "JG", middle: "MID", bottom: "ADC", suppor
 let patchCur = "", patchPrev = "";
 let seq = 0;
 let sortMode = "wr";
+let dmgMode = "any";
 let lastData = null;
 
 const $ = s => document.querySelector(s);
@@ -113,7 +119,7 @@ async function loadMaster() {
     patchCur = mm(versions[0]);
     patchPrev = mm(versions.find(v => mm(v) !== patchCur) || versions[1]);
     const data = await (await fetch(`https://ddragon.leagueoflegends.com/cdn/${versions[0]}/data/ja_JP/champion.json`)).json();
-    setChamps(Object.values(data.data).map(c => ({ id: c.id, cid: Number(c.key), name: c.name, slug: slugOf(c.id), tags: c.tags || [], range: c.stats ? c.stats.attackrange : null, difficulty: c.info ? c.info.difficulty : null })));
+    setChamps(Object.values(data.data).map(c => ({ id: c.id, cid: Number(c.key), name: c.name, slug: slugOf(c.id), tags: c.tags || [], range: c.stats ? c.stats.attackrange : null, difficulty: c.info ? c.info.difficulty : null, atk: c.info ? c.info.attack : null, mag: c.info ? c.info.magic : null })));
   } catch (e) {
     console.warn("Data Dragon load failed", e);
     patchCur = "16.24"; patchPrev = "16.23";
@@ -167,16 +173,25 @@ function counterUrl(champ, patch) {
   return "https://a1.lolalytics.com/mega/?" + q;
 }
 
+function dmgType(c) {
+  if (!c || c.atk == null || c.mag == null) return null;
+  if (Math.abs(c.atk - c.mag) <= 1) return "both";
+  return c.atk > c.mag ? "AD" : "AP";
+}
+const DMG_LABEL = { AD: "AD", AP: "AP", both: "AD/AP両方" };
+
 function renderResults() {
   if (!lastData) return;
   const { champ, lane, curPatch, prevPatch, prevMap, items } = lastData;
-  const pool = items.filter(x => x.vsWr < 50);
-  const sorted = (pool.length >= 5 ? pool : items).slice().sort((x, y) =>
+  const dmgOk = x => { const t = dmgType(byCid.get(x.cid)); return dmgMode === "any" || t === dmgMode || t === "both"; };
+  const pool = items.filter(x => x.vsWr < 50 && dmgOk(x));
+  const sorted = (pool.length >= 5 ? pool : items.filter(dmgOk)).slice().sort((x, y) =>
     sortMode === "reliable" ? y.n - x.n || x.vsWr - y.vsWr
     : sortMode === "delta" ? (x.d2 ?? 99) - (y.d2 ?? 99) || x.vsWr - y.vsWr
     : x.vsWr - y.vsWr || y.n - x.n).slice(0, 5);
+  const dmgLabel = dmgMode === "any" ? "" : "・" + dmgMode + "のみ";
   const label = sortMode === "reliable" ? "信頼度（対戦数）が多い順" : sortMode === "delta" ? "相性差（Δ2）が大きい順" : "相手の勝率が悪い順";
-  $("#status").textContent = `${champ.name} へのカウンター（${label}・今パッチ ${curPatch} / 前パッチ ${prevPatch}）`;
+  $("#status").textContent = `${champ.name} へのカウンター（${label}${dmgLabel}・今パッチ ${curPatch} / 前パッチ ${prevPatch}）`;
   $("#results").innerHTML = sorted.map((x, i) => {
       const c = byCid.get(x.cid);
       const cname = c ? c.name : "不明なチャンピオン";
@@ -188,7 +203,7 @@ function renderResults() {
         ${img ? '<img src="' + img + '" alt="">' : ""}
         <div class="grow">
           <div class="name"><a href="${link}" target="_blank" rel="noopener">${esc(cname)}</a> <a href="${link}" target="_blank" rel="noopener" style="font-size:13px;color:var(--gold)">対面ページを見る →</a></div>
-          <div class="meta">今パッチ ${fmt(x.n)} ／ 前パッチ ${prevMap ? fmt(p ? num(p.n) : null) : "取得できず"}${p ? `（相手勝率 ${wrFmt(p.vsWr)}）` : ""}</div>
+          <div class="meta">${dmgType(c) ? esc(DMG_LABEL[dmgType(c)]) + " ／ " : ""}今パッチ ${fmt(x.n)} ／ 前パッチ ${prevMap ? fmt(p ? num(p.n) : null) : "取得できず"}${p ? `（相手勝率 ${wrFmt(p.vsWr)}）` : ""}</div>
         </div>
         <div class="wr"><div class="big">${wrFmt(x.vsWr)}</div><div class="small">相手の勝率</div><div class="small" style="color:var(--good)">こちら ${wrFmt(100 - x.vsWr)}</div><div class="small">${x.n >= 1000 ? "信頼度: 高" : x.n >= 300 ? "信頼度: 中" : "信頼度: 低"}</div></div>
       </article>` + (() => { const rc = reasonsAndCaution(champ, c, x, p);
@@ -275,6 +290,13 @@ document.querySelectorAll("button[data-sort]").forEach(btn => {
   btn.addEventListener("click", () => {
     sortMode = btn.dataset.sort;
     document.querySelectorAll("button[data-sort]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+    renderResults();
+  });
+});
+document.querySelectorAll("button[data-dmg]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    dmgMode = btn.dataset.dmg;
+    document.querySelectorAll("button[data-dmg]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
     renderResults();
   });
 });
