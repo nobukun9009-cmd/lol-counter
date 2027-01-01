@@ -61,6 +61,10 @@
     <button data-lane="support" aria-pressed="false">SUP</button>
   </div>
 
+  <div id="history" style="margin:4px 0 10px"></div>
+  <label style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text)">
+    <input id="reliable" type="checkbox" style="width:18px;height:18px"> 対戦数が多い対面だけ表示（300戦以上）
+  </label>
   <p id="status"></p>
   <section id="results" aria-live="polite"></section>
 
@@ -71,6 +75,7 @@
 // 内蔵フォールバック（Data Dragon取得前・失敗時）: ID -> 日本語名
 const EMBEDDED_NAMES = {"Fiora": "フィオラ", "Galio": "ガリオ", "Ahri": "アーリ", "Camille": "カミール", "Kassadin": "カサディン", "Velkoz": "ヴェル＝コズ", "Olaf": "オラフ", "Zaahen": "ザーヘン", "Kayle": "ケイル", "Shen": "シェン", "Zed": "ゼド", "Quinn": "クイン", "Darius": "ダリウス", "Akali": "アカリ", "Singed": "シンジド", "Irelia": "イレリア", "Yone": "ヨネ", "Zilean": "ジリアン", "Lissandra": "リサンドラ", "Gwen": "グウェン", "AurelionSol": "オレリオン・ソル", "Kennen": "ケネン", "Gangplank": "ガングプランク", "Anivia": "アニビア", "Zoe": "ゾーイ", "Akshan": "アクシャン", "Zac": "ザック", "Qiyana": "キヤナ", "Chogath": "チョ＝ガス", "Elise": "エリス", "Sylas": "サイラス", "Naafiri": "ナフィーリ", "Jax": "ジャックス", "Garen": "ガレン", "Riven": "リヴェン", "Aatrox": "エイトロックス", "Urgot": "アーゴット", "Ornn": "オーン", "Pantheon": "パンテオン", "Kled": "クレッド", "Viktor": "ビクター", "Sett": "セト", "Tryndamere": "トリンダメア", "Gragas": "グラガス", "Yasuo": "ヤスオ", "Ryze": "ライズ", "RekSai": "レク＝サイ", "DrMundo": "ドクター・ムンド", "Teemo": "ティーモ", "Warwick": "ワーウィック", "Kalista": "カリスタ", "Karthus": "カーサス", "Leblanc": "ルブラン", "Malphite": "マルファイト", "Annie": "アニー", "Mordekaiser": "モルデカイザー", "TahmKench": "タム・ケンチ", "Aurora": "オーロラ", "Gnar": "ナー", "Vex": "ヴェックス", "Fiddlesticks": "フィドルスティックス", "Nasus": "ナサス", "Renekton": "レネクトン", "Vladimir": "ブラッドミア", "Malzahar": "マルザハール", "Azir": "アジール", "Ekko": "エコー", "Maokai": "マオカイ", "Swain": "スウェイン", "Poppy": "ポッピー", "Sion": "サイオン", "Illaoi": "イラオイ", "Volibear": "ボリベア", "Cassiopeia": "カシオペア", "Veigar": "ベイガー", "MonkeyKing": "ウーコン", "Rengar": "レンガー", "Fizz": "フィズ", "Neeko": "ニーコ", "Nidalee": "ニダリー", "Heimerdinger": "ハイマーディンガー", "Ivern": "アイバーン", "TwistedFate": "ツイステッド・フェイト", "Ambessa": "アンベッサ", "Jayce": "ジェイス", "Draven": "ドレイヴン", "Yorick": "ヨリック", "Brand": "ブランド", "Vayne": "ヴェイン", "Trundle": "トランドル", "Rumble": "ランブル", "KogMaw": "コグ＝マウ", "Corki": "コーキ", "Locke": "ロック", "KSante": "カ・サンテ", "Sejuani": "セジュアニ", "Briar": "ブライアー", "XinZhao": "シン・ジャオ", "Karma": "カルマ", "Skarner": "スカーナー", "MasterYi": "マスター・イー", "Tristana": "トリスターナ", "Kayn": "ケイン", "Diana": "ダイアナ", "Udyr": "ウディア", "Varus": "ヴァルス", "Shyvana": "シヴァーナ", "Rammus": "ラムス", "Smolder": "スモルダー", "Lillia": "リリア", "Taliyah": "タリヤ", "JarvanIV": "ジャーヴァンⅣ", "Belveth": "ベル＝ヴェス", "Graves": "グレイブス", "Viego": "ヴィエゴ", "Shaco": "シャコ", "Talon": "タロン", "Nocturne": "ノクターン", "Hecarim": "ヘカリム", "Nunu": "ヌヌ＆ウィルンプ", "Zyra": "ザイラ", "LeeSin": "リー・シン", "Kindred": "キンドレッド", "Khazix": "カ＝ジックス", "Vi": "ヴァイ", "Evelynn": "イブリン", "Amumu": "アムム", "Morgana": "モルガナ", "Taric": "タリック", "Twitch": "トゥイッチ", "Katarina": "カタリナ", "Lux": "ラックス", "Xerath": "ゼラス", "Hwei": "フェイ", "Syndra": "シンドラ", "Mel": "メル", "Orianna": "オリアナ", "Ziggs": "ジグス", "Ezreal": "エズリアル", "Lucian": "ルシアン", "Zeri": "ゼリ", "Jinx": "ジンクス", "Jhin": "ジン", "MissFortune": "ミス・フォーチュン", "Kaisa": "カイ＝サ", "Yunara": "ユナラ", "Aphelios": "アフェリオス", "Xayah": "ザヤ", "Caitlyn": "ケイトリン", "Ashe": "アッシュ", "Samira": "サミーラ", "Sivir": "シヴィア", "Nilah": "ニーラ", "Senna": "セナ", "Seraphine": "セラフィーン", "Thresh": "スレッシュ", "Alistar": "アリスター", "Rell": "レル", "Janna": "ジャンナ", "Nami": "ナミ", "Lulu": "ルル", "Leona": "レオナ", "Sona": "ソナ", "Blitzcrank": "ブリッツクランク", "Pyke": "パイク", "Nautilus": "ノーチラス", "Soraka": "ソラカ", "Rakan": "ラカン", "Braum": "ブラウム", "Renata": "レナータ・グラスク", "Bard": "バード", "Milio": "ミリオ", "Yuumi": "ユーミ"};
 const SLUG_EXCEPTIONS = { MonkeyKing: "wukong" };
+const LANE_POOLS = {"TOP": ["Fiora", "Galio", "Ahri", "Camille", "Kassadin", "Velkoz", "Olaf", "Zaahen", "Kayle", "Shen", "Zed", "Quinn", "Darius", "Akali", "Singed", "Irelia", "Yone", "Zilean", "Lissandra", "Gwen", "AurelionSol", "Kennen", "Gangplank", "Anivia", "Zoe", "Akshan", "Zac", "Qiyana", "Chogath", "Elise", "Sylas", "Naafiri", "Jax", "Garen", "Riven", "Aatrox", "Urgot", "Ornn", "Pantheon", "Kled", "Viktor", "Sett", "Tryndamere", "Gragas", "Yasuo", "Ryze", "RekSai", "DrMundo", "Teemo", "Warwick", "Kalista", "Karthus", "Leblanc", "Malphite", "Annie", "Mordekaiser", "TahmKench", "Aurora", "Gnar", "Vex", "Fiddlesticks", "Nasus", "Renekton", "Vladimir", "Malzahar", "Azir", "Ekko", "Maokai", "Swain", "Poppy", "Sion", "Illaoi", "Volibear", "Cassiopeia", "Veigar", "MonkeyKing", "Rengar", "Fizz", "Neeko", "Nidalee", "Heimerdinger", "Ivern", "TwistedFate", "Ambessa", "Jayce", "Draven", "Yorick", "Brand", "Vayne", "Trundle", "Rumble", "KogMaw", "Corki", "Locke", "KSante", "Sejuani", "Briar", "XinZhao", "Karma", "Skarner", "MasterYi", "Tristana", "Kayn", "Diana", "Udyr", "Varus", "Shyvana", "Rammus", "Smolder"], "JG": ["Chogath", "RekSai", "Sion", "Lillia", "Sylas", "Taliyah", "JarvanIV", "Shyvana", "Belveth", "Graves", "Zaahen", "Viego", "Nidalee", "Zac", "Elise", "Darius", "Shaco", "Talon", "Naafiri", "Kayn", "Nocturne", "Hecarim", "Warwick", "Nunu", "Gwen", "MasterYi", "Zyra", "MonkeyKing", "Ekko", "LeeSin", "Briar", "Kindred", "Ivern", "Aatrox", "Rammus", "Gragas", "Jax", "Khazix", "Karthus", "Udyr", "Vi", "Olaf", "Fiddlesticks", "Evelynn", "XinZhao", "Skarner", "Qiyana", "DrMundo", "Sejuani", "Maokai", "Quinn", "Trundle", "Mordekaiser", "Volibear", "Amumu", "Fizz", "Tryndamere", "Shen", "Diana", "Camille", "Morgana", "Zed", "Rumble", "Ambessa", "Rengar", "Pantheon", "Poppy", "Riven", "Locke", "Jayce", "Neeko", "AurelionSol", "Teemo", "Taric", "Twitch", "Malphite", "Brand", "Nasus"], "MID": ["Katarina", "Ahri", "Ekko", "Yone", "Galio", "Velkoz", "Fizz", "Vladimir", "Yasuo", "Riven", "Gwen", "Akali", "Fiora", "Kennen", "Kassadin", "Akshan", "Lissandra", "AurelionSol", "Lux", "Xerath", "Hwei", "Viktor", "Zed", "Zoe", "Gragas", "TwistedFate", "Taliyah", "Talon", "Naafiri", "Singed", "Sylas", "Zilean", "Quinn", "Vex", "Annie", "Pantheon", "Neeko", "Anivia", "Leblanc", "Kalista", "Qiyana", "Aurora", "Locke", "Malzahar", "Tryndamere", "Karthus", "Veigar", "Kled", "Syndra", "Diana", "Swain", "Rumble", "Zac", "Nunu", "Sett", "Irelia", "Garen", "Ryze", "Mel", "Kayle", "Briar", "Heimerdinger", "Chogath", "KogMaw", "Fiddlesticks", "Viego", "Urgot", "Morgana", "Orianna", "Mordekaiser", "Ziggs", "Nasus", "Ambessa", "Jayce", "Twitch", "Malphite", "Gangplank", "Renekton", "XinZhao", "Sion", "KSante", "Cassiopeia", "Brand", "Corki", "Ezreal", "Ivern", "Karma", "Illaoi", "Zyra", "DrMundo", "Azir", "Tristana", "Vayne", "Teemo", "Varus", "Lucian", "Yorick", "Volibear", "Smolder"], "ADC": ["Zeri", "Jinx", "Velkoz", "Katarina", "Yasuo", "Jhin", "Twitch", "Karthus", "Viktor", "Taliyah", "KogMaw", "Corki", "Hwei", "Olaf", "MissFortune", "Kaisa", "AurelionSol", "Tristana", "Draven", "Yunara", "Swain", "Smolder", "Aphelios", "Lux", "Kalista", "Veigar", "Riven", "Vladimir", "Xayah", "Xerath", "Mel", "Syndra", "Caitlyn", "Akshan", "Vayne", "TahmKench", "Ashe", "Samira", "Sivir", "Malzahar", "Varus", "Heimerdinger", "Teemo", "Ziggs", "Brand", "Nilah", "Lucian", "Ezreal", "Zyra", "Kennen", "Senna", "Cassiopeia", "Seraphine", "TwistedFate", "Neeko", "Anivia", "Aurora", "Azir"], "SUP": ["Thresh", "Alistar", "Galio", "Rell", "Janna", "Velkoz", "Senna", "Nami", "Lulu", "Leona", "Zilean", "Sona", "Blitzcrank", "Taliyah", "Elise", "Pyke", "Nautilus", "Taric", "Nidalee", "Hwei", "Lux", "Soraka", "Rakan", "Zyra", "Braum", "Seraphine", "Maokai", "Neeko", "Renata", "Syndra", "Poppy", "Bard", "Milio", "TwistedFate", "Leblanc", "Morgana", "Sylas", "Karma", "Kennen", "Annie", "TahmKench", "Swain", "Xerath", "JarvanIV", "Amumu", "Fiddlesticks", "Yuumi", "Quinn", "Brand", "Shen", "Zac", "Anivia", "Gragas", "Zoe", "Pantheon", "Camille", "Teemo", "Shaco", "Skarner", "Ivern", "AurelionSol", "Rengar", "Rammus", "Lissandra", "Sion", "Rumble", "Heimerdinger", "Sejuani", "Vex", "Nunu", "Veigar", "Singed", "Twitch", "Mel", "Ziggs", "Trundle", "Sett", "Malphite", "Ashe", "MissFortune"]};
 const slugOf = id => SLUG_EXCEPTIONS[id] || id.toLowerCase();
 
 let champs = [];          // {id, cid, name, slug}
@@ -162,7 +167,14 @@ async function maybeRun() {
   seq++;
   if (!name) { status.textContent = ""; results.innerHTML = ""; return; }
   if (!champ) { status.textContent = "候補からチャンピオン名を選んでください。"; results.innerHTML = ""; return; }
-  if (!lane) { status.textContent = "レーンを選んでください。"; results.innerHTML = ""; return; }
+  if (!lane) {
+    const keyOf = { top: "TOP", jungle: "JG", middle: "MID", bottom: "ADC", support: "SUP" };
+    const mine = Object.entries(keyOf).filter(([, k]) => (LANE_POOLS[k] || []).includes(champ.id)).map(([l]) => l);
+    if (mine.length === 1) {
+      lane = mine[0];
+      document.querySelectorAll(".lanes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lane === lane)));
+    } else { status.textContent = "レーンを選んでください。"; results.innerHTML = ""; return; }
+  }
   if (!patchCur) { status.textContent = "読み込み中…"; return; }
   if (byCid.size === 0) { status.textContent = "チャンピオン情報を取得できませんでした。少し待って再読み込みしてください。"; return; }
 
@@ -194,7 +206,7 @@ async function maybeRun() {
     const prevMap = prev ? new Map(prev.counters.map(x => [Number(x.cid), x])) : null;
     const top5 = cur.counters
       .map(x => ({ cid: Number(x.cid), vsWr: num(x.vsWr), n: num(x.n), d2: num(x.d2), allWr: num(x.allWr) }))
-      .filter(x => x.vsWr != null && x.n != null && x.n >= 100)
+      .filter(x => x.vsWr != null && x.n != null && x.n >= (document.querySelector('#reliable').checked ? 300 : 100))
       .sort((a, b) => a.vsWr - b.vsWr || b.n - a.n)
       .slice(0, 5);
     if (!top5.length) {
@@ -203,6 +215,8 @@ async function maybeRun() {
       return;
     }
     status.textContent = `${champ.name} へのカウンター（相手の勝率が悪い順・今パッチ ${curPatch} / 前パッチ ${prevPatch}）`;
+    saveHistory(champ.name, lane);
+    try { history.replaceState(null, "", "?champ=" + encodeURIComponent(champ.name) + "&lane=" + lane); } catch (e) {}
     results.innerHTML = top5.map((x, i) => {
       const c = byCid.get(x.cid);
       const cname = c ? c.name : "不明なチャンピオン";
@@ -216,7 +230,7 @@ async function maybeRun() {
           <div class="name"><a href="' + link + '" target="_blank" rel="noopener">${esc(cname)}</a> <a href="' + link + '" target="_blank" rel="noopener" style="font-size:13px;color:var(--gold)">対面ページを見る →</a></div>
           <div class="meta">今パッチ ${fmt(x.n)} ／ 前パッチ ${prevMap ? fmt(p ? num(p.n) : null) : "取得できず"}${p ? `（相手勝率 ${wrFmt(p.vsWr)}）` : ""}</div>
         </div>
-        <div class="wr"><div class="big">${wrFmt(x.vsWr)}</div><div class="small">相手の勝率</div></div>
+        <div class="wr"><div class="big">${wrFmt(x.vsWr)}</div><div class="small">相手の勝率</div><div class="small" style="color:var(--good)">こちら ${wrFmt(100 - x.vsWr)}</div><div class="small">${x.n >= 1000 ? "信頼度: 高" : x.n >= 300 ? "信頼度: 中" : "信頼度: 低"}</div></div>
       </article>` + (() => { const rc = reasonsAndCaution(champ, c, x, p);
         return `<div class="why" style="margin:-4px 4px 12px 74px"><b>理由:</b> ${esc(rc.reasons.join("。"))}。</div>` +
                `<div class="caution" style="margin:-8px 4px 14px 74px">注意: ${esc(rc.caution)}。</div>`; })() + `<article style="display:none">
@@ -259,6 +273,29 @@ function showSuggest() {
     maybeRun();
   }));
 }
+function saveHistory(name, laneKey) {
+  let h = [];
+  try { h = JSON.parse(localStorage.getItem("lol-counter-history") || "[]"); } catch (e) {}
+  h = h.filter(x => !(x.name === name && x.lane === laneKey));
+  h.unshift({ name, lane: laneKey });
+  h = h.slice(0, 6);
+  try { localStorage.setItem("lol-counter-history", JSON.stringify(h)); } catch (e) {}
+  renderHistory();
+}
+function renderHistory() {
+  let h = [];
+  try { h = JSON.parse(localStorage.getItem("lol-counter-history") || "[]"); } catch (e) {}
+  $("#history").innerHTML = h.length ? '<span style="color:var(--muted);font-size:13px">最近: </span>' + h.map(x =>
+    '<button type="button" data-name="' + esc(x.name) + '" data-lane="' + esc(x.lane) + '" style="margin:2px;padding:6px 10px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer">' +
+    esc(x.name) + " " + esc(LANE_JA[x.lane] || "") + "</button>").join("") : "";
+  $("#history").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
+    $("#champ").value = b.dataset.name;
+    lane = b.dataset.lane;
+    document.querySelectorAll(".lanes button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.lane === lane)));
+    maybeRun();
+  }));
+}
+$("#reliable").addEventListener("change", maybeRun);
 $("#champ").addEventListener("input", () => { showSuggest(); maybeRun(); });
 $("#champ").addEventListener("focus", showSuggest);
 $("#champ").addEventListener("blur", () => setTimeout(() => suggestEl.style.display = "none", 150));
@@ -269,6 +306,16 @@ $("#champ").addEventListener("keydown", e => {
   }
   if (e.key === "Escape") suggestEl.style.display = "none";
 });
+renderHistory();
+(function restore() {
+  const q = new URLSearchParams(location.search);
+  if (q.get("champ")) $("#champ").value = q.get("champ");
+  const l = q.get("lane");
+  if (["top","jungle","middle","bottom","support"].includes(l)) {
+    lane = l;
+    document.querySelectorAll(".lanes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lane === lane)));
+  }
+})();
 loadMaster();
 </script>
 </body>
