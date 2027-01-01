@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LoL カウンター即答</title>
+<style>
+  :root{--bg:#0a1428;--panel:#111c33;--line:#2a3a5c;--gold:#c8aa6e;--gold2:#f0e6d2;--text:#e8eefc;--muted:#9db2d8;--bad:#ff7a7a;--good:#7adfa8}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:"Hiragino Kaku Gothic ProN","Noto Sans JP",system-ui,sans-serif}
+  main{max-width:760px;margin:0 auto;padding:20px 16px 40px}
+  h1{font-size:26px;color:var(--gold2);margin:8px 0 4px}
+  .sub{color:var(--muted);margin:0 0 18px;font-size:14px}
+  label{display:block;font-size:13px;color:var(--muted);margin:0 0 6px}
+  input[type=text]{width:100%;padding:14px;font-size:18px;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text)}
+  input[type=text]:focus{outline:2px solid var(--gold);outline-offset:1px}
+  .lanes{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:14px 0}
+  .lanes button{padding:12px 0;font-size:16px;font-weight:700;border-radius:10px;border:1px solid var(--line);background:var(--panel);color:var(--text);cursor:pointer}
+  .lanes button[aria-pressed=true]{background:var(--gold);color:#1a1405;border-color:var(--gold)}
+  #status{color:var(--muted);font-size:14px;min-height:20px;margin:6px 0}
+  .card{display:flex;gap:14px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:10px 0}
+  .rank{font-size:22px;font-weight:800;color:var(--gold);width:30px;text-align:center}
+  .card img{width:56px;height:56px;border-radius:10px}
+  .grow{flex:1;min-width:0}
+  .name{font-size:19px;font-weight:700}
+  .name a{color:var(--text);text-decoration:none}
+  .name a:hover{text-decoration:underline}
+  .meta{color:var(--muted);font-size:13px;margin-top:2px}
+  .wr{text-align:right}
+  .wr .big{font-size:22px;font-weight:800;color:var(--bad)}
+  .wr .small{color:var(--muted);font-size:12px}
+  .note{color:var(--muted);font-size:12px;margin-top:22px;line-height:1.7}
+  .note a{color:var(--gold)}
+</style>
+</head>
+<body>
+<main>
+  <h1>LoL カウンター即答</h1>
+  <p class="sub">相手のチャンピオンとレーンを選ぶだけで、カウンター上位5体（相手の勝率が悪い順）を表示します。</p>
+
+  <label for="champ">相手のチャンピオン名</label>
+  <input id="champ" type="text" list="champ-list" placeholder="例: ゼリ" autocomplete="off">
+  <datalist id="champ-list"></datalist>
+
+  <div class="lanes" role="group" aria-label="レーン">
+    <button data-lane="top" aria-pressed="false">TOP</button>
+    <button data-lane="jungle" aria-pressed="false">JG</button>
+    <button data-lane="middle" aria-pressed="false">MID</button>
+    <button data-lane="bottom" aria-pressed="false">ADC</button>
+    <button data-lane="support" aria-pressed="false">SUP</button>
+  </div>
+
+  <p id="status"></p>
+  <section id="results" aria-live="polite"></section>
+
+  <p class="note" id="note"></p>
+</main>
+<script>
+"use strict";
+// 内蔵フォールバック（Data Dragon取得前・失敗時）: ID -> 日本語名
+const EMBEDDED_NAMES = {"Fiora": "フィオラ", "Galio": "ガリオ", "Ahri": "アーリ", "Camille": "カミール", "Kassadin": "カサディン", "Velkoz": "ヴェル＝コズ", "Olaf": "オラフ", "Zaahen": "ザーヘン", "Kayle": "ケイル", "Shen": "シェン", "Zed": "ゼド", "Quinn": "クイン", "Darius": "ダリウス", "Akali": "アカリ", "Singed": "シンジド", "Irelia": "イレリア", "Yone": "ヨネ", "Zilean": "ジリアン", "Lissandra": "リサンドラ", "Gwen": "グウェン", "AurelionSol": "オレリオン・ソル", "Kennen": "ケネン", "Gangplank": "ガングプランク", "Anivia": "アニビア", "Zoe": "ゾーイ", "Akshan": "アクシャン", "Zac": "ザック", "Qiyana": "キヤナ", "Chogath": "チョ＝ガス", "Elise": "エリス", "Sylas": "サイラス", "Naafiri": "ナフィーリ", "Jax": "ジャックス", "Garen": "ガレン", "Riven": "リヴェン", "Aatrox": "エイトロックス", "Urgot": "アーゴット", "Ornn": "オーン", "Pantheon": "パンテオン", "Kled": "クレッド", "Viktor": "ビクター", "Sett": "セト", "Tryndamere": "トリンダメア", "Gragas": "グラガス", "Yasuo": "ヤスオ", "Ryze": "ライズ", "RekSai": "レク＝サイ", "DrMundo": "ドクター・ムンド", "Teemo": "ティーモ", "Warwick": "ワーウィック", "Kalista": "カリスタ", "Karthus": "カーサス", "Leblanc": "ルブラン", "Malphite": "マルファイト", "Annie": "アニー", "Mordekaiser": "モルデカイザー", "TahmKench": "タム・ケンチ", "Aurora": "オーロラ", "Gnar": "ナー", "Vex": "ヴェックス", "Fiddlesticks": "フィドルスティックス", "Nasus": "ナサス", "Renekton": "レネクトン", "Vladimir": "ブラッドミア", "Malzahar": "マルザハール", "Azir": "アジール", "Ekko": "エコー", "Maokai": "マオカイ", "Swain": "スウェイン", "Poppy": "ポッピー", "Sion": "サイオン", "Illaoi": "イラオイ", "Volibear": "ボリベア", "Cassiopeia": "カシオペア", "Veigar": "ベイガー", "MonkeyKing": "ウーコン", "Rengar": "レンガー", "Fizz": "フィズ", "Neeko": "ニーコ", "Nidalee": "ニダリー", "Heimerdinger": "ハイマーディンガー", "Ivern": "アイバーン", "TwistedFate": "ツイステッド・フェイト", "Ambessa": "アンベッサ", "Jayce": "ジェイス", "Draven": "ドレイヴン", "Yorick": "ヨリック", "Brand": "ブランド", "Vayne": "ヴェイン", "Trundle": "トランドル", "Rumble": "ランブル", "KogMaw": "コグ＝マウ", "Corki": "コーキ", "Locke": "ロック", "KSante": "カ・サンテ", "Sejuani": "セジュアニ", "Briar": "ブライアー", "XinZhao": "シン・ジャオ", "Karma": "カルマ", "Skarner": "スカーナー", "MasterYi": "マスター・イー", "Tristana": "トリスターナ", "Kayn": "ケイン", "Diana": "ダイアナ", "Udyr": "ウディア", "Varus": "ヴァルス", "Shyvana": "シヴァーナ", "Rammus": "ラムス", "Smolder": "スモルダー", "Lillia": "リリア", "Taliyah": "タリヤ", "JarvanIV": "ジャーヴァンⅣ", "Belveth": "ベル＝ヴェス", "Graves": "グレイブス", "Viego": "ヴィエゴ", "Shaco": "シャコ", "Talon": "タロン", "Nocturne": "ノクターン", "Hecarim": "ヘカリム", "Nunu": "ヌヌ＆ウィルンプ", "Zyra": "ザイラ", "LeeSin": "リー・シン", "Kindred": "キンドレッド", "Khazix": "カ＝ジックス", "Vi": "ヴァイ", "Evelynn": "イブリン", "Amumu": "アムム", "Morgana": "モルガナ", "Taric": "タリック", "Twitch": "トゥイッチ", "Katarina": "カタリナ", "Lux": "ラックス", "Xerath": "ゼラス", "Hwei": "フェイ", "Syndra": "シンドラ", "Mel": "メル", "Orianna": "オリアナ", "Ziggs": "ジグス", "Ezreal": "エズリアル", "Lucian": "ルシアン", "Zeri": "ゼリ", "Jinx": "ジンクス", "Jhin": "ジン", "MissFortune": "ミス・フォーチュン", "Kaisa": "カイ＝サ", "Yunara": "ユナラ", "Aphelios": "アフェリオス", "Xayah": "ザヤ", "Caitlyn": "ケイトリン", "Ashe": "アッシュ", "Samira": "サミーラ", "Sivir": "シヴィア", "Nilah": "ニーラ", "Senna": "セナ", "Seraphine": "セラフィーン", "Thresh": "スレッシュ", "Alistar": "アリスター", "Rell": "レル", "Janna": "ジャンナ", "Nami": "ナミ", "Lulu": "ルル", "Leona": "レオナ", "Sona": "ソナ", "Blitzcrank": "ブリッツクランク", "Pyke": "パイク", "Nautilus": "ノーチラス", "Soraka": "ソラカ", "Rakan": "ラカン", "Braum": "ブラウム", "Renata": "レナータ・グラスク", "Bard": "バード", "Milio": "ミリオ", "Yuumi": "ユーミ"};
+const SLUG_EXCEPTIONS = { MonkeyKing: "wukong" };
+const slugOf = id => SLUG_EXCEPTIONS[id] || id.toLowerCase();
+
+let champs = [];          // {id, cid, name, slug}
+let byName = new Map();
+let byCid = new Map();
+let lane = "";
+try { lane = localStorage.getItem("lol-counter-lane") || ""; } catch (e) {}
+if (!["top","jungle","middle","bottom","support"].includes(lane)) lane = "";
+const LANE_JA = { top: "TOP", jungle: "JG", middle: "MID", bottom: "ADC", support: "SUP" };
+let patchCur = "", patchPrev = "";
+let seq = 0;
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const fmt = n => n == null ? "100戦未満" : n.toLocaleString("ja-JP") + "戦";
+
+function setChamps(list) {
+  champs = list.slice().sort((a, b) => a.name.localeCompare(b.name, "ja"));
+  byName = new Map(champs.map(c => [c.name, c]));
+  byCid = new Map(champs.filter(c => c.cid != null).map(c => [c.cid, c]));
+  $("#champ-list").innerHTML = champs.map(c => `<option value="${esc(c.name)}">`).join("");
+}
+setChamps(Object.entries(EMBEDDED_NAMES).map(([id, name]) => ({ id, cid: null, name, slug: slugOf(id) })));
+
+async function loadMaster() {
+  try {
+    const versions = await (await fetch("https://ddragon.leagueoflegends.com/api/versions.json")).json();
+    const mm = v => v.split(".").slice(0, 2).join(".");
+    patchCur = mm(versions[0]);
+    patchPrev = mm(versions.find(v => mm(v) !== patchCur) || versions[1]);
+    const data = await (await fetch(`https://ddragon.leagueoflegends.com/cdn/${versions[0]}/data/ja_JP/champion.json`)).json();
+    setChamps(Object.values(data.data).map(c => ({ id: c.id, cid: Number(c.key), name: c.name, slug: slugOf(c.id) })));
+  } catch (e) {
+    console.warn("Data Dragon load failed", e);
+    patchCur = "16.24"; patchPrev = "16.23";
+  }
+  updateNote();
+  maybeRun();
+}
+
+function updateNote() {
+  $("#note").innerHTML =
+    `データ: <a href="https://lolalytics.com/ja/lol/tierlist/" target="_blank" rel="noopener">LoLalytics</a>（Emerald+、Ranked Solo/Duo、最低100戦の対面）。` +
+    `今パッチ ${esc(patchCur)} / 前パッチ ${esc(patchPrev)}。勝率は相手チャンピオン側の勝率です。` +
+    `前パッチで100戦未満の対面は対戦回数を「100戦未満」と表示します。` +
+    `チャンピオン名と画像は Riot Games の Data Dragon から取得します。本アプリは Riot Games の公式製品ではありません。`;
+}
+
+const norm = t => t.replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60))
+  .replace(/[・ー\s=＝]/g, "").toLowerCase();
+function findChamp(name) {
+  if (byName.has(name)) return byName.get(name);
+  const n = norm(name);
+  if (!n) return null;
+  const hits = champs.filter(c => norm(c.name).includes(n) || norm(c.id).includes(n));
+  return hits.length === 1 ? hits[0] : null;
+}
+const num = v => { const x = Number(v); return Number.isFinite(x) ? x : null; };
+const wrFmt = v => { const x = num(v); return x == null ? "-" : x.toFixed(2).replace(/0$/, "") + "%"; };
+
+function counterUrl(champ, patch) {
+  const q = new URLSearchParams({ ep: "counter", p: "d", v: "1", patch, c: champ.slug, lane, tier: "emerald_plus", queue: "ranked", region: "all", vslane: lane });
+  return "https://a1.lolalytics.com/mega/?" + q;
+}
+
+async function maybeRun() {
+  const name = $("#champ").value.trim();
+  const champ = findChamp(name);
+  const status = $("#status"), results = $("#results");
+  seq++;
+  if (!name) { status.textContent = ""; results.innerHTML = ""; return; }
+  if (!champ) { status.textContent = "候補からチャンピオン名を選んでください。"; results.innerHTML = ""; return; }
+  if (!lane) { status.textContent = "レーンを選んでください。"; results.innerHTML = ""; return; }
+  if (!patchCur) { status.textContent = "読み込み中…"; return; }
+  if (byCid.size === 0) { status.textContent = "チャンピオン情報を取得できませんでした。少し待って再読み込みしてください。"; return; }
+
+  const my = seq;
+  status.textContent = `${champ.name} のカウンターを取得中…`;
+  try {
+    const getJson = async url => {
+      const r = await fetch(url);
+      if (!r.ok) throw new Error("HTTP " + r.status);
+      const j = await r.json();
+      if (!j || !Array.isArray(j.counters)) throw new Error("unexpected response");
+      return j;
+    };
+    let curPatch = patchCur, prevPatch = patchPrev;
+    let [cur, prev] = await Promise.all([
+      getJson(counterUrl(champ, curPatch)),
+      getJson(counterUrl(champ, prevPatch)).catch(() => null)
+    ]);
+    if (my !== seq) return;
+    // パッチ切り替え直後でLoLalytics側が未対応なら1つ前のパッチで表示
+    if (!cur.counters.length && prev && prev.counters.length) {
+      const [a, b] = prevPatch.split(".").map(Number);
+      curPatch = prevPatch;
+      prevPatch = b > 1 ? a + "." + (b - 1) : (a - 1) + ".24";
+      cur = prev;
+      prev = await getJson(counterUrl(champ, prevPatch)).catch(() => null);
+      if (my !== seq) return;
+    }
+    const prevMap = prev ? new Map(prev.counters.map(x => [Number(x.cid), x])) : null;
+    const top5 = cur.counters
+      .map(x => ({ cid: Number(x.cid), vsWr: num(x.vsWr), n: num(x.n) }))
+      .filter(x => x.vsWr != null && x.n != null && x.n >= 100)
+      .sort((a, b) => a.vsWr - b.vsWr || b.n - a.n)
+      .slice(0, 5);
+    if (!top5.length) {
+      status.textContent = `${champ.name}（${LANE_JA[lane]}）の対面データが今パッチでは100戦以上ありませんでした。`;
+      results.innerHTML = "";
+      return;
+    }
+    status.textContent = `${champ.name} へのカウンター（相手の勝率が悪い順・今パッチ ${curPatch} / 前パッチ ${prevPatch}）`;
+    results.innerHTML = top5.map((x, i) => {
+      const c = byCid.get(x.cid);
+      const cname = c ? c.name : "不明なチャンピオン";
+      const p = prevMap ? prevMap.get(x.cid) : undefined;
+      const img = c ? `https://ddragon.leagueoflegends.com/cdn/img/champion/tiles/${encodeURIComponent(c.id)}_0.jpg` : "";
+      const link = c ? `https://lolalytics.com/ja/lol/${c.slug}/build/?lane=${lane}` : "#";
+      return `<article class="card">
+        <div class="rank">${i + 1}</div>
+        ${img ? '<img src="' + img + '" alt="">' : ""}
+        <div class="grow">
+          <div class="name"><a href="' + link + '" target="_blank" rel="noopener">${esc(cname)}</a></div>
+          <div class="meta">今パッチ ${fmt(x.n)} ／ 前パッチ ${prevMap ? fmt(p ? num(p.n) : null) : "取得できず"}${p ? `（相手勝率 ${wrFmt(p.vsWr)}）` : ""}</div>
+        </div>
+        <div class="wr"><div class="big">${wrFmt(x.vsWr)}</div><div class="small">相手の勝率</div></div>
+      </article>`;
+    }).join("");
+  } catch (e) {
+    if (my !== seq) return;
+    console.warn(e);
+    status.textContent = "データを取得できませんでした。通信環境を確認して、もう一度選んでください。";
+    results.innerHTML = "";
+  }
+}
+
+document.querySelectorAll(".lanes button").forEach(btn => {
+  btn.setAttribute("aria-pressed", String(btn.dataset.lane === lane));
+  btn.addEventListener("click", () => {
+    lane = btn.dataset.lane;
+    try { localStorage.setItem("lol-counter-lane", lane); } catch (e) {}
+    document.querySelectorAll(".lanes button").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+    maybeRun();
+  });
+});
+$("#champ").addEventListener("input", maybeRun);
+loadMaster();
+</script>
+</body>
+</html>
