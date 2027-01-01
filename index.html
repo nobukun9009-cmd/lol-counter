@@ -326,6 +326,7 @@ document.querySelectorAll(".lanes button[data-lane]").forEach(btn => {
     lane = btn.dataset.lane;
     try { localStorage.setItem("lol-counter-lane", lane); } catch (e) {}
     document.querySelectorAll(".lanes button[data-lane]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+    if (!vsLane) document.querySelectorAll("#vs-lanes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.vslane === lane)));
     maybeRun(); runVs();
   });
 });
@@ -347,7 +348,8 @@ const suggestEl = $("#suggest");
 function showSuggest() {
   const q = norm($("#champ").value.trim());
   const hits = !q
-    ? (lane && LANE_POOLS[lane] ? LANE_POOLS[lane].map(id => champs.find(c => c.id === id)).filter(Boolean) : champs).slice(0, 40)
+    ? (lane && LANE_POOLS[lane] ? LANE_POOLS[lane].map(id => champs.find(c => c.id === id)).filter(Boolean) : champs.slice())
+        .sort((a, b) => a.name.localeCompare(b.name, "ja"))
     : champs.filter(c => norm(c.name).includes(q) || norm(c.id).includes(q))
         .sort((a, b) => (norm(b.name).startsWith(q) - norm(a.name).startsWith(q))).slice(0, 8);
   if (!hits.length) { suggestEl.style.display = "none"; return; }
@@ -369,11 +371,14 @@ function saveHistory(name, laneKey) {
   h.unshift({ name, lane: laneKey });
   h = h.slice(0, 6);
   try { localStorage.setItem("lol-counter-history", JSON.stringify(h)); } catch (e) {}
-  function attachSuggest(input, box, onPick) {
+  renderHistory();
+}
+function attachSuggest(input, box, onPick) {
   const show = () => {
     const q = norm(input.value.trim());
     const hits = !q
-      ? ((vsLane || lane) && LANE_POOLS[vsLane || lane] ? LANE_POOLS[vsLane || lane].map(id => champs.find(c => c.id === id)).filter(Boolean) : champs).slice(0, 40)
+      ? ((vsLane || lane) && LANE_POOLS[vsLane || lane] ? LANE_POOLS[vsLane || lane].map(id => champs.find(c => c.id === id)).filter(Boolean) : champs.slice())
+          .sort((a, b) => a.name.localeCompare(b.name, "ja"))
       : champs.filter(c => norm(c.name).includes(q) || norm(c.id).includes(q))
           .sort((a, b) => norm(b.name).startsWith(q) - norm(a.name).startsWith(q)).slice(0, 8);
     if (!hits.length) { box.style.display = "none"; return; }
@@ -384,7 +389,14 @@ function saveHistory(name, laneKey) {
     }));
   };
   input.addEventListener("input", () => { show(); onPick(); });
-  input.addEventListener("focus", show);
+  input.addEventListener("focus", () => { input.select(); show(); });
+  input.addEventListener("keydown", e => {
+    if (e.key === "Enter") {
+      const first = box.querySelector("button");
+      if (first && box.style.display !== "none") { input.value = first.dataset.name; box.style.display = "none"; onPick(); }
+    }
+    if (e.key === "Escape") box.style.display = "none";
+  });
   input.addEventListener("blur", () => setTimeout(() => box.style.display = "none", 150));
 }
 
@@ -457,8 +469,6 @@ document.querySelectorAll("#vs-lanes button").forEach(btn => {
 attachSuggest($("#vs-a"), $("#suggest-a"), runVs);
 attachSuggest($("#vs-b"), $("#suggest-b"), runVs);
 
-renderHistory();
-}
 function renderHistory() {
   let h = [];
   try { h = JSON.parse(localStorage.getItem("lol-counter-history") || "[]"); } catch (e) {}
@@ -474,7 +484,7 @@ function renderHistory() {
 }
 $("#reliable").addEventListener("change", maybeRun);
 $("#champ").addEventListener("input", () => { showSuggest(); maybeRun(); });
-$("#champ").addEventListener("focus", showSuggest);
+$("#champ").addEventListener("focus", () => { $("#champ").select(); showSuggest(); });
 $("#champ").addEventListener("blur", () => setTimeout(() => suggestEl.style.display = "none", 150));
 $("#champ").addEventListener("keydown", e => {
   if (e.key === "Enter") {
