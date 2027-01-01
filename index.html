@@ -187,7 +187,7 @@ function reasonsAndCaution(opp, c, x, p) {
 }
 
 function counterUrl(champ, patch, laneKey) {
-  const q = new URLSearchParams({ ep: "counter", p: "d", v: "1", patch, c: champ.slug, lane, tier: "emerald_plus", queue: "ranked", region: "all", vslane: lane });
+  const q = new URLSearchParams({ ep: "counter", p: "d", v: "1", patch, c: champ.slug, lane: laneKey || lane, tier: "emerald_plus", queue: "ranked", region: "all", vslane: laneKey || lane });
   return "https://a1.lolalytics.com/mega/?" + q;
 }
 
