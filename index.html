@@ -79,7 +79,14 @@
   <section id="results" aria-live="polite"></section>
 
   <h2 style="color:var(--gold2);font-size:20px;margin:34px 0 4px">〇〇 vs 〇〇 検索</h2>
-  <p class="sub" style="margin-bottom:12px">2体の対面を直接調べられます。レーンは上のボタンで選んだものを使います。</p>
+  <p class="sub" style="margin-bottom:12px">2体の対面を直接調べられます。レーンごとに勝率が変わるので、レーンも選べます。</p>
+  <div class="lanes" id="vs-lanes" style="margin-bottom:12px">
+    <button type="button" data-vslane="top">TOP</button>
+    <button type="button" data-vslane="jungle">JG</button>
+    <button type="button" data-vslane="middle">MID</button>
+    <button type="button" data-vslane="bottom">ADC</button>
+    <button type="button" data-vslane="support">SUP</button>
+  </div>
   <div style="display:grid;grid-template-columns:1fr auto 1fr;gap:8px;align-items:center">
     <div class="wrap"><input id="vs-a" type="text" placeholder="自分のチャンピオン" autocomplete="off"><div id="suggest-a" class="suggest-box"></div></div>
     <div style="font-weight:800;color:var(--gold)">VS</div>
@@ -179,7 +186,7 @@ function reasonsAndCaution(opp, c, x, p) {
   return { reasons: reasons.slice(0, 2), caution };
 }
 
-function counterUrl(champ, patch) {
+function counterUrl(champ, patch, laneKey) {
   const q = new URLSearchParams({ ep: "counter", p: "d", v: "1", patch, c: champ.slug, lane, tier: "emerald_plus", queue: "ranked", region: "all", vslane: lane });
   return "https://a1.lolalytics.com/mega/?" + q;
 }
@@ -297,7 +304,7 @@ async function maybeRun() {
       .map(x => ({ cid: Number(x.cid), vsWr: num(x.vsWr), n: num(x.n), d2: num(x.d2), allWr: num(x.allWr) }))
       .filter(x => x.vsWr != null && x.n != null && x.n >= (document.querySelector('#reliable').checked ? 300 : 100));
     if (!items.length) {
-      status.textContent = `${champ.name}（${LANE_JA[lane]}）の対面データが今パッチでは100戦以上ありませんでした。`;
+      status.textContent = `${champ.name}（${LANE_JA[useLane]}）の対面データが今パッチでは100戦以上ありませんでした。`;
       results.innerHTML = "";
       return;
     }
@@ -366,7 +373,7 @@ function saveHistory(name, laneKey) {
   const show = () => {
     const q = norm(input.value.trim());
     const hits = !q
-      ? (lane && LANE_POOLS[lane] ? LANE_POOLS[lane].map(id => champs.find(c => c.id === id)).filter(Boolean) : champs).slice(0, 40)
+      ? ((vsLane || lane) && LANE_POOLS[vsLane || lane] ? LANE_POOLS[vsLane || lane].map(id => champs.find(c => c.id === id)).filter(Boolean) : champs).slice(0, 40)
       : champs.filter(c => norm(c.name).includes(q) || norm(c.id).includes(q))
           .sort((a, b) => norm(b.name).startsWith(q) - norm(a.name).startsWith(q)).slice(0, 8);
     if (!hits.length) { box.style.display = "none"; return; }
@@ -382,6 +389,7 @@ function saveHistory(name, laneKey) {
 }
 
 let vsSeq = 0;
+let vsLane = null;
 async function runVs() {
   const a = findChamp($("#vs-a").value.trim());
   const b = findChamp($("#vs-b").value.trim());
@@ -389,19 +397,20 @@ async function runVs() {
   const my = ++vsSeq;
   if (!a || !b) { st.textContent = a || b ? "もう一方のチャンピオンも選んでください。" : ""; out.innerHTML = ""; return; }
   if (a.id === b.id) { st.textContent = "同じチャンピオン同士は検索できません。"; out.innerHTML = ""; return; }
-  if (!lane) { st.textContent = "上のレーンを選んでください。"; return; }
+  const useLane = vsLane || lane;
+  if (!useLane) { st.textContent = "レーンを選んでください。"; return; }
   if (!patchCur || byCid.size === 0) { st.textContent = "読み込み中…"; return; }
   st.textContent = `${a.name} vs ${b.name} を取得中…`;
   try {
     const getJson = async url => { const r = await fetch(url); if (!r.ok) throw new Error(r.status); return r.json(); };
     const [cur, prev] = await Promise.all([
-      getJson(counterUrl(b, patchCur)),
-      getJson(counterUrl(b, patchPrev)).catch(() => null)
+      getJson(counterUrl(b, patchCur, useLane)),
+      getJson(counterUrl(b, patchPrev, useLane)).catch(() => null)
     ]);
     if (my !== vsSeq) return;
     const row = (cur.counters || []).find(x => Number(x.cid) === a.cid);
     const prow = prev ? (prev.counters || []).find(x => Number(x.cid) === a.cid) : null;
-    const pos = { top: "top", jungle: "jungle", middle: "mid", bottom: "adc", support: "support" }[lane];
+    const pos = { top: "top", jungle: "jungle", middle: "mid", bottom: "adc", support: "support" }[useLane];
     let lkr = null;
     try {
       const j = await getJson(`https://lol-api-champion.op.gg/api/global/champions/ranked/${b.slug}/${pos}/counters/${a.slug}?tier=emerald_plus&version=${patchCur}`);
@@ -411,9 +420,9 @@ async function runVs() {
     } catch (e) {}
     if (my !== vsSeq) return;
     st.textContent = "";
-    const link = `https://lolalytics.com/ja/lol/${a.slug}/vs/${b.slug}/build/?lane=${lane}`;
+    const link = `https://lolalytics.com/ja/lol/${a.slug}/vs/${b.slug}/build/?lane=${useLane}`;
     if (!row) {
-      out.innerHTML = `<article class="card"><div class="grow"><div class="name">${esc(a.name)} vs ${esc(b.name)}（${LANE_JA[lane]}）</div>
+      out.innerHTML = `<article class="card"><div class="grow"><div class="name">${esc(a.name)} vs ${esc(b.name)}（${LANE_JA[useLane]}）</div>
         <div class="meta">今パッチ ${esc(patchCur)} では対戦数が100戦未満のため、勝率データがありません。${lkr != null ? "レーンキル率 " + lkr.toFixed(1) + "%。" : ""}</div>
         <div class="meta"><a href="${link}" target="_blank" rel="noopener" style="color:var(--gold)">LoLalytics対面ページを見る →</a></div></div></article>`;
       return;
@@ -423,7 +432,7 @@ async function runVs() {
     out.innerHTML = `<article class="card">
       <img src="https://ddragon.leagueoflegends.com/cdn/img/champion/tiles/${encodeURIComponent(a.id)}_0.jpg" alt="">
       <div class="grow">
-        <div class="name">${esc(a.name)} vs ${esc(b.name)}（${LANE_JA[lane]}）</div>
+        <div class="name">${esc(a.name)} vs ${esc(b.name)}（${LANE_JA[useLane]}）</div>
         <div class="meta">レーンキル率 ${lkr == null ? "データなし" : lkr.toFixed(1) + "%"} ／ 今パッチ ${fmt(x.n)} ／ 前パッチ ${prev ? fmt(prow ? num(prow.n) : null) : "取得できず"}${prow ? "（相手勝率 " + wrFmt(prow.vsWr) + "）" : ""}</div>
         <div class="why"><b>理由:</b> ${esc(rc.reasons.join("。"))}。</div>
         <div class="caution">注意: ${esc(rc.caution)}。</div>
@@ -437,6 +446,14 @@ async function runVs() {
     out.innerHTML = "";
   }
 }
+document.querySelectorAll("#vs-lanes button").forEach(btn => {
+  btn.setAttribute("aria-pressed", String(btn.dataset.vslane === (vsLane || lane)));
+  btn.addEventListener("click", () => {
+    vsLane = btn.dataset.vslane;
+    document.querySelectorAll("#vs-lanes button").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+    runVs();
+  });
+});
 attachSuggest($("#vs-a"), $("#suggest-a"), runVs);
 attachSuggest($("#vs-b"), $("#suggest-b"), runVs);
 
