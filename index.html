@@ -65,6 +65,11 @@
   <label style="display:flex;align-items:center;gap:8px;font-size:14px;color:var(--text)">
     <input id="reliable" type="checkbox" style="width:18px;height:18px"> 対戦数が多い対面だけ表示（300戦以上）
   </label>
+  <div class="lanes" style="grid-template-columns:repeat(3,1fr);margin:10px 0 0" role="group" aria-label="並び替え">
+    <button data-sort="wr" aria-pressed="true">勝率順</button>
+    <button data-sort="reliable" aria-pressed="false">信頼度順</button>
+    <button data-sort="delta" aria-pressed="false">相性差順</button>
+  </div>
   <p id="status"></p>
   <section id="results" aria-live="polite"></section>
 
@@ -87,6 +92,8 @@ if (!["top","jungle","middle","bottom","support"].includes(lane)) lane = "";
 const LANE_JA = { top: "TOP", jungle: "JG", middle: "MID", bottom: "ADC", support: "SUP" };
 let patchCur = "", patchPrev = "";
 let seq = 0;
+let sortMode = "wr";
+let lastData = null;
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -160,6 +167,37 @@ function counterUrl(champ, patch) {
   return "https://a1.lolalytics.com/mega/?" + q;
 }
 
+function renderResults() {
+  if (!lastData) return;
+  const { champ, lane, curPatch, prevPatch, prevMap, items } = lastData;
+  const pool = items.filter(x => x.vsWr < 50);
+  const sorted = (pool.length >= 5 ? pool : items).slice().sort((x, y) =>
+    sortMode === "reliable" ? y.n - x.n || x.vsWr - y.vsWr
+    : sortMode === "delta" ? (x.d2 ?? 99) - (y.d2 ?? 99) || x.vsWr - y.vsWr
+    : x.vsWr - y.vsWr || y.n - x.n).slice(0, 5);
+  const label = sortMode === "reliable" ? "信頼度（対戦数）が多い順" : sortMode === "delta" ? "相性差（Δ2）が大きい順" : "相手の勝率が悪い順";
+  $("#status").textContent = `${champ.name} へのカウンター（${label}・今パッチ ${curPatch} / 前パッチ ${prevPatch}）`;
+  $("#results").innerHTML = sorted.map((x, i) => {
+      const c = byCid.get(x.cid);
+      const cname = c ? c.name : "不明なチャンピオン";
+      const p = prevMap ? prevMap.get(x.cid) : undefined;
+      const img = c ? `https://ddragon.leagueoflegends.com/cdn/img/champion/tiles/${encodeURIComponent(c.id)}_0.jpg` : "";
+      const link = c ? `https://lolalytics.com/ja/lol/${c.slug}/vs/${champ.slug}/build/?lane=${lane}` : "#";
+      return `<article class="card">
+        <div class="rank">${i + 1}</div>
+        ${img ? '<img src="' + img + '" alt="">' : ""}
+        <div class="grow">
+          <div class="name"><a href="${link}" target="_blank" rel="noopener">${esc(cname)}</a> <a href="${link}" target="_blank" rel="noopener" style="font-size:13px;color:var(--gold)">対面ページを見る →</a></div>
+          <div class="meta">今パッチ ${fmt(x.n)} ／ 前パッチ ${prevMap ? fmt(p ? num(p.n) : null) : "取得できず"}${p ? `（相手勝率 ${wrFmt(p.vsWr)}）` : ""}</div>
+        </div>
+        <div class="wr"><div class="big">${wrFmt(x.vsWr)}</div><div class="small">相手の勝率</div><div class="small" style="color:var(--good)">こちら ${wrFmt(100 - x.vsWr)}</div><div class="small">${x.n >= 1000 ? "信頼度: 高" : x.n >= 300 ? "信頼度: 中" : "信頼度: 低"}</div></div>
+      </article>` + (() => { const rc = reasonsAndCaution(champ, c, x, p);
+        return `<div class="why" style="margin:-4px 4px 12px 74px"><b>理由:</b> ${esc(rc.reasons.join("。"))}。</div>` +
+               `<div class="caution" style="margin:-8px 4px 14px 74px">注意: ${esc(rc.caution)}。</div>`; })() + `<article style="display:none">
+      </article>`;
+    }).join("");
+}
+
 async function maybeRun() {
   const name = $("#champ").value.trim();
   const champ = findChamp(name);
@@ -172,7 +210,7 @@ async function maybeRun() {
     const mine = Object.entries(keyOf).filter(([, k]) => (LANE_POOLS[k] || []).includes(champ.id)).map(([l]) => l);
     if (mine.length === 1) {
       lane = mine[0];
-      document.querySelectorAll(".lanes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lane === lane)));
+      document.querySelectorAll(".lanes button[data-lane]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lane === lane)));
     } else { status.textContent = "レーンを選んでください。"; results.innerHTML = ""; return; }
   }
   if (!patchCur) { status.textContent = "読み込み中…"; return; }
@@ -204,38 +242,18 @@ async function maybeRun() {
       if (my !== seq) return;
     }
     const prevMap = prev ? new Map(prev.counters.map(x => [Number(x.cid), x])) : null;
-    const top5 = cur.counters
+    const items = cur.counters
       .map(x => ({ cid: Number(x.cid), vsWr: num(x.vsWr), n: num(x.n), d2: num(x.d2), allWr: num(x.allWr) }))
-      .filter(x => x.vsWr != null && x.n != null && x.n >= (document.querySelector('#reliable').checked ? 300 : 100))
-      .sort((a, b) => a.vsWr - b.vsWr || b.n - a.n)
-      .slice(0, 5);
-    if (!top5.length) {
+      .filter(x => x.vsWr != null && x.n != null && x.n >= (document.querySelector('#reliable').checked ? 300 : 100));
+    if (!items.length) {
       status.textContent = `${champ.name}（${LANE_JA[lane]}）の対面データが今パッチでは100戦以上ありませんでした。`;
       results.innerHTML = "";
       return;
     }
-    status.textContent = `${champ.name} へのカウンター（相手の勝率が悪い順・今パッチ ${curPatch} / 前パッチ ${prevPatch}）`;
     saveHistory(champ.name, lane);
     try { history.replaceState(null, "", "?champ=" + encodeURIComponent(champ.name) + "&lane=" + lane); } catch (e) {}
-    results.innerHTML = top5.map((x, i) => {
-      const c = byCid.get(x.cid);
-      const cname = c ? c.name : "不明なチャンピオン";
-      const p = prevMap ? prevMap.get(x.cid) : undefined;
-      const img = c ? `https://ddragon.leagueoflegends.com/cdn/img/champion/tiles/${encodeURIComponent(c.id)}_0.jpg` : "";
-      const link = c ? `https://lolalytics.com/ja/lol/${c.slug}/vs/${champ.slug}/build/?lane=${lane}` : "#";
-      return `<article class="card">
-        <div class="rank">${i + 1}</div>
-        ${img ? '<img src="' + img + '" alt="">' : ""}
-        <div class="grow">
-          <div class="name"><a href="${link}" target="_blank" rel="noopener">${esc(cname)}</a> <a href="${link}" target="_blank" rel="noopener" style="font-size:13px;color:var(--gold)">対面ページを見る →</a></div>
-          <div class="meta">今パッチ ${fmt(x.n)} ／ 前パッチ ${prevMap ? fmt(p ? num(p.n) : null) : "取得できず"}${p ? `（相手勝率 ${wrFmt(p.vsWr)}）` : ""}</div>
-        </div>
-        <div class="wr"><div class="big">${wrFmt(x.vsWr)}</div><div class="small">相手の勝率</div><div class="small" style="color:var(--good)">こちら ${wrFmt(100 - x.vsWr)}</div><div class="small">${x.n >= 1000 ? "信頼度: 高" : x.n >= 300 ? "信頼度: 中" : "信頼度: 低"}</div></div>
-      </article>` + (() => { const rc = reasonsAndCaution(champ, c, x, p);
-        return `<div class="why" style="margin:-4px 4px 12px 74px"><b>理由:</b> ${esc(rc.reasons.join("。"))}。</div>` +
-               `<div class="caution" style="margin:-8px 4px 14px 74px">注意: ${esc(rc.caution)}。</div>`; })() + `<article style="display:none">
-      </article>`;
-    }).join("");
+    lastData = { champ, lane, curPatch, prevPatch, prevMap, items };
+    renderResults();
   } catch (e) {
     if (my !== seq) return;
     console.warn(e);
@@ -244,13 +262,20 @@ async function maybeRun() {
   }
 }
 
-document.querySelectorAll(".lanes button").forEach(btn => {
+document.querySelectorAll(".lanes button[data-lane]").forEach(btn => {
   btn.setAttribute("aria-pressed", String(btn.dataset.lane === lane));
   btn.addEventListener("click", () => {
     lane = btn.dataset.lane;
     try { localStorage.setItem("lol-counter-lane", lane); } catch (e) {}
-    document.querySelectorAll(".lanes button").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+    document.querySelectorAll(".lanes button[data-lane]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
     maybeRun();
+  });
+});
+document.querySelectorAll("button[data-sort]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    sortMode = btn.dataset.sort;
+    document.querySelectorAll("button[data-sort]").forEach(b => b.setAttribute("aria-pressed", String(b === btn)));
+    renderResults();
   });
 });
 const suggestEl = $("#suggest");
@@ -291,7 +316,7 @@ function renderHistory() {
   $("#history").querySelectorAll("button").forEach(b => b.addEventListener("click", () => {
     $("#champ").value = b.dataset.name;
     lane = b.dataset.lane;
-    document.querySelectorAll(".lanes button").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.lane === lane)));
+    document.querySelectorAll(".lanes button[data-lane]").forEach(x => x.setAttribute("aria-pressed", String(x.dataset.lane === lane)));
     maybeRun();
   }));
 }
@@ -313,7 +338,7 @@ renderHistory();
   const l = q.get("lane");
   if (["top","jungle","middle","bottom","support"].includes(l)) {
     lane = l;
-    document.querySelectorAll(".lanes button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lane === lane)));
+    document.querySelectorAll(".lanes button[data-lane]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.lane === lane)));
   }
 })();
 loadMaster();
