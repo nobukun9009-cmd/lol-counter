@@ -29,6 +29,15 @@
   .wr{text-align:right}
   .wr .big{font-size:22px;font-weight:800;color:var(--bad)}
   .wr .small{color:var(--muted);font-size:12px}
+  .wrap{position:relative}
+  #suggest{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:10;display:none}
+  #suggest button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--text);font-size:16px;cursor:pointer;text-align:left}
+  #suggest button:last-child{border-bottom:0}
+  #suggest button:hover,#suggest button.active{background:#1b2a4a}
+  #suggest img{width:34px;height:34px;border-radius:8px}
+  .why{font-size:13px;margin-top:6px;line-height:1.6}
+  .why b{color:var(--gold)}
+  .caution{font-size:13px;margin-top:2px;line-height:1.6;color:#f2c94c}
   .note{color:var(--muted);font-size:12px;margin-top:22px;line-height:1.7}
   .note a{color:var(--gold)}
 </style>
@@ -39,8 +48,10 @@
   <p class="sub">相手のチャンピオンとレーンを選ぶだけで、カウンター上位5体（相手の勝率が悪い順）を表示します。</p>
 
   <label for="champ">相手のチャンピオン名</label>
-  <input id="champ" type="text" list="champ-list" placeholder="例: ゼリ" autocomplete="off">
-  <datalist id="champ-list"></datalist>
+  <div class="wrap">
+    <input id="champ" type="text" placeholder="例: ぜ / ゼリ / zeri" autocomplete="off" aria-label="相手のチャンピオン名">
+    <div id="suggest" role="listbox"></div>
+  </div>
 
   <div class="lanes" role="group" aria-label="レーン">
     <button data-lane="top" aria-pressed="false">TOP</button>
@@ -80,7 +91,6 @@ function setChamps(list) {
   champs = list.slice().sort((a, b) => a.name.localeCompare(b.name, "ja"));
   byName = new Map(champs.map(c => [c.name, c]));
   byCid = new Map(champs.filter(c => c.cid != null).map(c => [c.cid, c]));
-  $("#champ-list").innerHTML = champs.map(c => `<option value="${esc(c.name)}">`).join("");
 }
 setChamps(Object.entries(EMBEDDED_NAMES).map(([id, name]) => ({ id, cid: null, name, slug: slugOf(id) })));
 
@@ -91,7 +101,7 @@ async function loadMaster() {
     patchCur = mm(versions[0]);
     patchPrev = mm(versions.find(v => mm(v) !== patchCur) || versions[1]);
     const data = await (await fetch(`https://ddragon.leagueoflegends.com/cdn/${versions[0]}/data/ja_JP/champion.json`)).json();
-    setChamps(Object.values(data.data).map(c => ({ id: c.id, cid: Number(c.key), name: c.name, slug: slugOf(c.id) })));
+    setChamps(Object.values(data.data).map(c => ({ id: c.id, cid: Number(c.key), name: c.name, slug: slugOf(c.id), tags: c.tags || [], range: c.stats ? c.stats.attackrange : null, difficulty: c.info ? c.info.difficulty : null })));
   } catch (e) {
     console.warn("Data Dragon load failed", e);
     patchCur = "16.24"; patchPrev = "16.23";
@@ -119,6 +129,26 @@ function findChamp(name) {
 }
 const num = v => { const x = Number(v); return Number.isFinite(x) ? x : null; };
 const wrFmt = v => { const x = num(v); return x == null ? "-" : x.toFixed(2).replace(/0$/, "") + "%"; };
+
+function reasonsAndCaution(opp, c, x, p) {
+  const reasons = [];
+  if (c && opp.range != null && c.range != null) {
+    if (c.range - opp.range >= 150) reasons.push(`射程差（${c.range} 対 ${opp.range}）で、近づかれる前に削れる`);
+    else if (opp.range < 300 && c.range >= 450) reasons.push("近距離型の相手を、近づく前に削れる");
+  }
+  if (c && c.tags.includes("Tank") && opp.tags && opp.tags.includes("Assassin")) reasons.push("耐久力で相手のバーストを受け止めやすい");
+  if (x.d2 != null && x.d2 <= -3) reasons.push(`チャンピオン自体の強さを差し引いても相性差が大きい（Δ2 ${x.d2}）`);
+  if (p && num(p.vsWr) != null && num(p.vsWr) < 48) reasons.push("前パッチでも相手の勝率が低く、安定して有利");
+  if (x.allWr != null && x.allWr < 48 && x.vsWr < 47) reasons.push("全体勝率は高くないのに、この対面だけ刺さるタイプ");
+  if (!reasons.length) reasons.push("対面データ上、相手が苦手とする組み合わせ");
+  let caution;
+  if (x.n < 300) caution = "対戦数が少なめなので、数字のブレに注意";
+  else if (p && num(p.vsWr) != null && num(p.vsWr) >= 50) caution = "前パッチでは相手有利だったので、最近の変化の可能性に注意";
+  else if (c && c.difficulty != null && c.difficulty >= 8) caution = "操作難度が高め。慣れていないと数字通りには勝てない";
+  else if (c && opp.range != null && c.range != null && opp.range - c.range >= 150) caution = "射程は相手が上。近づく手段とタイミングが重要";
+  else caution = "自分の得意チャンピオンでないなら、数字ほどは勝てない";
+  return { reasons: reasons.slice(0, 2), caution };
+}
 
 function counterUrl(champ, patch) {
   const q = new URLSearchParams({ ep: "counter", p: "d", v: "1", patch, c: champ.slug, lane, tier: "emerald_plus", queue: "ranked", region: "all", vslane: lane });
@@ -163,7 +193,7 @@ async function maybeRun() {
     }
     const prevMap = prev ? new Map(prev.counters.map(x => [Number(x.cid), x])) : null;
     const top5 = cur.counters
-      .map(x => ({ cid: Number(x.cid), vsWr: num(x.vsWr), n: num(x.n) }))
+      .map(x => ({ cid: Number(x.cid), vsWr: num(x.vsWr), n: num(x.n), d2: num(x.d2), allWr: num(x.allWr) }))
       .filter(x => x.vsWr != null && x.n != null && x.n >= 100)
       .sort((a, b) => a.vsWr - b.vsWr || b.n - a.n)
       .slice(0, 5);
@@ -187,6 +217,9 @@ async function maybeRun() {
           <div class="meta">今パッチ ${fmt(x.n)} ／ 前パッチ ${prevMap ? fmt(p ? num(p.n) : null) : "取得できず"}${p ? `（相手勝率 ${wrFmt(p.vsWr)}）` : ""}</div>
         </div>
         <div class="wr"><div class="big">${wrFmt(x.vsWr)}</div><div class="small">相手の勝率</div></div>
+      </article>` + (() => { const rc = reasonsAndCaution(champ, c, x, p);
+        return `<div class="why" style="margin:-4px 4px 12px 74px"><b>理由:</b> ${esc(rc.reasons.join("。"))}。</div>` +
+               `<div class="caution" style="margin:-8px 4px 14px 74px">注意: ${esc(rc.caution)}。</div>`; })() + `<article style="display:none">
       </article>`;
     }).join("");
   } catch (e) {
@@ -206,7 +239,36 @@ document.querySelectorAll(".lanes button").forEach(btn => {
     maybeRun();
   });
 });
-$("#champ").addEventListener("input", maybeRun);
+const suggestEl = $("#suggest");
+function showSuggest() {
+  const q = norm($("#champ").value.trim());
+  if (!q) { suggestEl.style.display = "none"; return; }
+  const hits = champs
+    .filter(c => norm(c.name).includes(q) || norm(c.id).includes(q))
+    .sort((a, b) => (norm(b.name).startsWith(q) - norm(a.name).startsWith(q)))
+    .slice(0, 8);
+  if (!hits.length) { suggestEl.style.display = "none"; return; }
+  suggestEl.innerHTML = hits.map(c =>
+    '<button type="button" data-name="' + esc(c.name) + '"><img src="https://ddragon.leagueoflegends.com/cdn/img/champion/tiles/' +
+    encodeURIComponent(c.id) + '_0.jpg" alt="">' + esc(c.name) + "</button>").join("");
+  suggestEl.style.display = "block";
+  suggestEl.querySelectorAll("button").forEach(b => b.addEventListener("mousedown", e => {
+    e.preventDefault();
+    $("#champ").value = b.dataset.name;
+    suggestEl.style.display = "none";
+    maybeRun();
+  }));
+}
+$("#champ").addEventListener("input", () => { showSuggest(); maybeRun(); });
+$("#champ").addEventListener("focus", showSuggest);
+$("#champ").addEventListener("blur", () => setTimeout(() => suggestEl.style.display = "none", 150));
+$("#champ").addEventListener("keydown", e => {
+  if (e.key === "Enter") {
+    const first = suggestEl.querySelector("button");
+    if (first && suggestEl.style.display !== "none") { $("#champ").value = first.dataset.name; suggestEl.style.display = "none"; maybeRun(); }
+  }
+  if (e.key === "Escape") suggestEl.style.display = "none";
+});
 loadMaster();
 </script>
 </body>
