@@ -100,6 +100,7 @@ let seq = 0;
 let sortMode = "wr";
 let dmgMode = "any";
 let lastData = null;
+const lkrCache = new Map();
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
@@ -133,7 +134,7 @@ function updateNote() {
     `データ: <a href="https://lolalytics.com/ja/lol/tierlist/" target="_blank" rel="noopener">LoLalytics</a>（Emerald+、Ranked Solo/Duo、最低100戦の対面）。` +
     `今パッチ ${esc(patchCur)} / 前パッチ ${esc(patchPrev)}。勝率は相手チャンピオン側の勝率です。` +
     `前パッチで100戦未満の対面は対戦回数を「100戦未満」と表示します。` +
-    `チャンピオン名と画像は Riot Games の Data Dragon から取得します。本アプリは Riot Games の公式製品ではありません。`;
+    `レーンキル率は OP.GG（Emerald+）のデータです。チャンピオン名と画像は Riot Games の Data Dragon から取得します。本アプリは Riot Games の公式製品ではありません。`;
 }
 
 const norm = t => t.replace(/[\u3041-\u3096]/g, c => String.fromCharCode(c.charCodeAt(0) + 0x60))
@@ -203,7 +204,7 @@ function renderResults() {
         ${img ? '<img src="' + img + '" alt="">' : ""}
         <div class="grow">
           <div class="name"><a href="${link}" target="_blank" rel="noopener">${esc(cname)}</a> <a href="${link}" target="_blank" rel="noopener" style="font-size:13px;color:var(--gold)">対面ページを見る →</a></div>
-          <div class="meta">${dmgType(c) ? esc(DMG_LABEL[dmgType(c)]) + " ／ " : ""}今パッチ ${fmt(x.n)} ／ 前パッチ ${prevMap ? fmt(p ? num(p.n) : null) : "取得できず"}${p ? `（相手勝率 ${wrFmt(p.vsWr)}）` : ""}</div>
+          <div class="meta">レーンキル率 <span data-lkr="${x.cid}">取得中…</span> ／ ${dmgType(c) ? esc(DMG_LABEL[dmgType(c)]) + " ／ " : ""}今パッチ ${fmt(x.n)} ／ 前パッチ ${prevMap ? fmt(p ? num(p.n) : null) : "取得できず"}${p ? `（相手勝率 ${wrFmt(p.vsWr)}）` : ""}</div>
         </div>
         <div class="wr"><div class="big">${wrFmt(x.vsWr)}</div><div class="small">相手の勝率</div><div class="small" style="color:var(--good)">こちら ${wrFmt(100 - x.vsWr)}</div><div class="small">${x.n >= 1000 ? "信頼度: 高" : x.n >= 300 ? "信頼度: 中" : "信頼度: 低"}</div></div>
       </article>` + (() => { const rc = reasonsAndCaution(champ, c, x, p);
@@ -211,6 +212,31 @@ function renderResults() {
                `<div class="caution" style="margin:-8px 4px 14px 74px">注意: ${esc(rc.caution)}。</div>`; })() + `<article style="display:none">
       </article>`;
     }).join("");
+  fillLaneKillRates(champ, lane, curPatch, sorted);
+}
+
+async function fillLaneKillRates(opp, laneKey, patch, sorted) {
+  const pos = { top: "top", jungle: "jungle", middle: "mid", bottom: "adc", support: "support" }[laneKey];
+  await Promise.all(sorted.map(async x => {
+    const el = document.querySelector('[data-lkr="' + x.cid + '"]');
+    if (!el) return;
+    const c = byCid.get(x.cid);
+    if (!c) { el.textContent = "-"; return; }
+    const key = opp.slug + "/" + pos + "/" + c.slug + "/" + patch;
+    try {
+      if (!lkrCache.has(key)) {
+        const url = `https://lol-api-champion.op.gg/api/global/champions/ranked/${opp.slug}/${pos}/counters/${c.slug}?tier=emerald_plus&version=${patch}`;
+        const j = await (await fetch(url)).json();
+        const row = (j.data || []).find(d => Number(d.champion_id) === x.cid);
+        const lk = row ? num(row.lane_kill) : null, ld = row ? num(row.lane_death) : null;
+        lkrCache.set(key, lk != null && ld != null && lk + ld > 0 ? lk / (lk + ld) * 100 : null);
+      }
+      const v = lkrCache.get(key);
+      if (el.isConnected) el.textContent = v == null ? "データなし" : v.toFixed(1) + "%";
+    } catch (e) {
+      if (el.isConnected) el.textContent = "取得できず";
+    }
+  }));
 }
 
 async function maybeRun() {
