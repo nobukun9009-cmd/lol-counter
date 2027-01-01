@@ -227,7 +227,7 @@ async function maybeRun() {
         <div class="rank">${i + 1}</div>
         ${img ? '<img src="' + img + '" alt="">' : ""}
         <div class="grow">
-          <div class="name"><a href="' + link + '" target="_blank" rel="noopener">${esc(cname)}</a> <a href="' + link + '" target="_blank" rel="noopener" style="font-size:13px;color:var(--gold)">対面ページを見る →</a></div>
+          <div class="name"><a href="${link}" target="_blank" rel="noopener">${esc(cname)}</a> <a href="${link}" target="_blank" rel="noopener" style="font-size:13px;color:var(--gold)">対面ページを見る →</a></div>
           <div class="meta">今パッチ ${fmt(x.n)} ／ 前パッチ ${prevMap ? fmt(p ? num(p.n) : null) : "取得できず"}${p ? `（相手勝率 ${wrFmt(p.vsWr)}）` : ""}</div>
         </div>
         <div class="wr"><div class="big">${wrFmt(x.vsWr)}</div><div class="small">相手の勝率</div><div class="small" style="color:var(--good)">こちら ${wrFmt(100 - x.vsWr)}</div><div class="small">${x.n >= 1000 ? "信頼度: 高" : x.n >= 300 ? "信頼度: 中" : "信頼度: 低"}</div></div>
