@@ -30,7 +30,7 @@
   .wr .big{font-size:22px;font-weight:800;color:var(--bad)}
   .wr .small{color:var(--muted);font-size:12px}
   .wrap{position:relative}
-  #suggest,.suggest-box{position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:10;display:none}
+  #suggest,.suggest-box{max-height:320px;overflow-y:auto;position:absolute;left:0;right:0;top:calc(100% + 6px);background:var(--panel);border:1px solid var(--line);border-radius:12px;overflow:hidden;z-index:10;display:none}
   #suggest button,.suggest-box button{display:flex;align-items:center;gap:10px;width:100%;padding:10px 12px;background:none;border:0;border-bottom:1px solid var(--line);color:var(--text);font-size:16px;cursor:pointer;text-align:left}
   #suggest button:last-child,.suggest-box button:last-child{border-bottom:0}
   #suggest button:hover,#suggest button.active,.suggest-box button:hover{background:#1b2a4a}
@@ -339,11 +339,10 @@ document.querySelectorAll("button[data-dmg]").forEach(btn => {
 const suggestEl = $("#suggest");
 function showSuggest() {
   const q = norm($("#champ").value.trim());
-  if (!q) { suggestEl.style.display = "none"; return; }
-  const hits = champs
-    .filter(c => norm(c.name).includes(q) || norm(c.id).includes(q))
-    .sort((a, b) => (norm(b.name).startsWith(q) - norm(a.name).startsWith(q)))
-    .slice(0, 8);
+  const hits = !q
+    ? (lane && LANE_POOLS[lane] ? LANE_POOLS[lane].map(id => champs.find(c => c.id === id)).filter(Boolean) : champs).slice(0, 40)
+    : champs.filter(c => norm(c.name).includes(q) || norm(c.id).includes(q))
+        .sort((a, b) => (norm(b.name).startsWith(q) - norm(a.name).startsWith(q))).slice(0, 8);
   if (!hits.length) { suggestEl.style.display = "none"; return; }
   suggestEl.innerHTML = hits.map(c =>
     '<button type="button" data-name="' + esc(c.name) + '"><img src="https://ddragon.leagueoflegends.com/cdn/img/champion/tiles/' +
@@ -366,9 +365,10 @@ function saveHistory(name, laneKey) {
   function attachSuggest(input, box, onPick) {
   const show = () => {
     const q = norm(input.value.trim());
-    if (!q) { box.style.display = "none"; return; }
-    const hits = champs.filter(c => norm(c.name).includes(q) || norm(c.id).includes(q))
-      .sort((a, b) => norm(b.name).startsWith(q) - norm(a.name).startsWith(q)).slice(0, 8);
+    const hits = !q
+      ? (lane && LANE_POOLS[lane] ? LANE_POOLS[lane].map(id => champs.find(c => c.id === id)).filter(Boolean) : champs).slice(0, 40)
+      : champs.filter(c => norm(c.name).includes(q) || norm(c.id).includes(q))
+          .sort((a, b) => norm(b.name).startsWith(q) - norm(a.name).startsWith(q)).slice(0, 8);
     if (!hits.length) { box.style.display = "none"; return; }
     box.innerHTML = hits.map(c => '<button type="button" data-name="' + esc(c.name) + '"><img src="https://ddragon.leagueoflegends.com/cdn/img/champion/tiles/' + encodeURIComponent(c.id) + '_0.jpg" alt="">' + esc(c.name) + "</button>").join("");
     box.style.display = "block";
