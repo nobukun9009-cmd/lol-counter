@@ -304,7 +304,7 @@ async function maybeRun() {
       .map(x => ({ cid: Number(x.cid), vsWr: num(x.vsWr), n: num(x.n), d2: num(x.d2), allWr: num(x.allWr) }))
       .filter(x => x.vsWr != null && x.n != null && x.n >= (document.querySelector('#reliable').checked ? 300 : 100));
     if (!items.length) {
-      status.textContent = `${champ.name}（${LANE_JA[useLane]}）の対面データが今パッチでは100戦以上ありませんでした。`;
+      status.textContent = `${champ.name}（${LANE_JA[lane]}）の対面データが今パッチでは100戦以上ありませんでした。`;
       results.innerHTML = "";
       return;
     }
